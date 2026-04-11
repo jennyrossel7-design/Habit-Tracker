@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Non-Zero Days</title>
+
+<!-- PWA / iOS meta -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NZD">
+<meta name="theme-color" content="#1a1e14">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+
+<!-- iOS splash / icon hints -->
+<link rel="apple-touch-icon" href="icon-192.svg">
+
+<!-- Fonts -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&family=Nunito+Sans:wght@300;400;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg: #f4f6f0;
+  --card: #ffffff;
+  --ink: #1a1e14;
+  --muted: #7a8270;
+  --border: #e2e6da;
+  --teal: #3DBDB5;
+  --orange: #F07A3B;
+  --yellow: #F2C43B;
+  --green: #5BB87F;
+  --blue: #4A90D9;
+  --purple: #9B73C8;
+  --red: #e74c3c;
+  --checked-bg: #f0fdf4;
+  --streak-gold: #f59e0b;
+  --tab-h: 72px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bot: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+}
+
+html, body {
+  height: 100%;
+  overflow: hidden;
+  -webkit-text-size-adjust: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: 'Nunito Sans', sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  /* account for Dynamic Island / status bar */
+  padding-top: var(--safe-top);
+}
+
+/* ===== STATUS BAR SPACER ===== */
+.status-bar {
+  flex-shrink: 0;
+  height: 0; /* env() already handled by body padding-top */
+}
+
+/* ===== TOP HEADER ===== */
+.app-header {
+  flex-shrink: 0;
+  background: var(--ink);
+  padding: 16px 20px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.app-header-left h1 {
+  font-family: 'Nunito', sans-serif;
+  font-size: 1.3rem;
+  font-weight: 900;
+  color: white;
+  line-height: 1;
+}
+.app-header-left .date-lbl {
+  font-family: 'DM Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--teal);
+  margin-top: 3px;
+}
+.app-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ring-mini-wrap { position: relative; flex-shrink: 0; }
+.ring-mini-wrap svg { transform: rotate(-90deg); display: block; }
+.ring-mini-text {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.6rem;
+  font-weight: 900;
+  color: white;
+  text-align: center;
+  line-height: 1;
+}
+
+/* ===== SCROLL CONTAINER ===== */
+.scroll-area {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 16px 16px calc(var(--tab-h) + var(--safe-bot) + 16px);
+}
+
+/* ===== PANELS ===== */
+.panel { display: none; }
+.panel.active { display: block; }
+
+/* ===== TODAY ===== */
+.today-hero {
+  background: var(--ink);
+  border-radius: 18px;
+  padding: 18px 20px;
+  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.progress-ring-wrap { flex-shrink: 0; position: relative; }
+.progress-ring-wrap svg { transform: rotate(-90deg); }
+.ring-bg { fill: none; stroke: rgba(255,255,255,0.12); stroke-width: 7; }
+.ring-fill { fill: none; stroke: var(--teal); stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset 0.5s ease; }
+.ring-text {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center; font-family: 'Nunito', sans-serif;
+}
+.ring-pct { font-size: 1.2rem; font-weight: 900; color: white; display: block; line-height: 1; }
+.ring-label { font-size: 0.55rem; color: rgba(255,255,255,0.45); letter-spacing: 0.08em; text-transform: uppercase; }
+.hero-text h2 { font-family: 'Nunito', sans-serif; font-size: 1rem; font-weight: 800; color: white; margin-bottom: 3px; }
+.hero-text p { font-size: 0.75rem; color: rgba(255,255,255,0.55); line-height: 1.5; }
+
+/* ===== HABIT LIST ===== */
+.habit-list { display: flex; flex-direction: column; gap: 9px; }
+
+.cat-header {
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+  padding: 14px 4px 4px;
+}
+
+.habit-item {
+  background: var(--card);
+  border-radius: 14px;
+  padding: 13px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 2px solid transparent;
+  transition: border-color 0.15s, background 0.15s;
+  -webkit-user-select: none;
+  user-select: none;
+  box-shadow: 0 1px 6px rgba(0,0,0,0.05);
+}
+.habit-item.done {
+  background: var(--checked-bg);
+  border-color: var(--green);
+}
+.habit-item:active { opacity: 0.85; }
+
+.habit-checkbox {
+  width: 30px; height: 30px;
+  border-radius: 9px;
+  border: 2.5px solid var(--border);
+  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  transition: all 0.18s;
+  font-size: 15px;
+  cursor: pointer;
+}
+.habit-item.done .habit-checkbox {
+  background: var(--green);
+  border-color: var(--green);
+  color: white;
+}
+
+.habit-info { flex: 1; min-width: 0; cursor: pointer; }
+.habit-name {
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 1px;
+  line-height: 1.2;
+}
+.habit-item.done .habit-name { color: #3a9a63; }
+.habit-micro {
+  font-size: 0.7rem;
+  color: var(--muted);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.habit-streak { flex-shrink: 0; text-align: center; min-width: 42px; cursor: pointer; }
+.streak-num {
+  font-family: 'Nunito', sans-serif;
+  font-size: 1.05rem;
+  font-weight: 900;
+  color: var(--streak-gold);
+  display: block; line-height: 1;
+}
+.streak-num.zero { color: var(--border); }
+.streak-lbl {
+  font-family: 'DM Mono', monospace;
+  font-size: 0.55rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ===== WEEK ===== */
+.week-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.week-header {
+  display: grid;
+  grid-template-columns: 120px repeat(7, 1fr);
+  gap: 3px;
+  padding: 0 4px;
+  margin-bottom: 6px;
+  min-width: 360px;
+}
+.week-day-lbl {
+  font-family: 'DM Mono', monospace;
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  text-align: center;
+}
+.week-day-lbl.today-col { color: var(--teal); font-weight: 700; }
+
+.week-rows { display: flex; flex-direction: column; gap: 5px; min-width: 360px; }
+.week-row {
+  background: var(--card);
+  border-radius: 10px;
+  padding: 8px 8px;
+  display: grid;
+  grid-template-columns: 120px repeat(7, 1fr);
+  gap: 3px;
+  align-items: center;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+}
+.week-row-name {
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 6px;
+}
+.week-dot {
+  width: 100%; aspect-ratio: 1;
+  max-width: 26px;
+  border-radius: 5px;
+  margin: 0 auto;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 9px;
+}
+.week-dot.filled { background: var(--green); color: white; }
+.week-dot.empty { background: var(--border); }
+.week-dot.future { background: #f0f0f0; border: 1px dashed #ddd; }
+.week-pct-bar { height: 3px; background: var(--border); border-radius: 2px; margin-top: 4px; grid-column: 1 / -1; }
+.week-pct-fill { height: 100%; border-radius: 2px; background: linear-gradient(90deg, var(--teal), var(--green)); transition: width 0.4s; }
+
+/* ===== STATS ===== */
+.stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+.stat-card {
+  background: var(--card);
+  border-radius: 14px;
+  padding: 16px 14px;
+  text-align: center;
+  box-shadow: 0 1px 6px rgba(0,0,0,0.05);
+}
+.stat-num { font-family: 'Nunito', sans-serif; font-size: 2rem; font-weight: 900; color: var(--ink); line-height: 1; margin-bottom: 4px; }
+.stat-num.teal { color: var(--teal); }
+.stat-num.gold { color: var(--streak-gold); }
+.stat-num.green { color: var(--green); }
+.stat-lbl { font-size: 0.68rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+
+.streaks-label { font-family: 'Nunito', sans-serif; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); margin-bottom: 10px; padding-left: 2px; }
+.streak-row {
+  background: var(--card);
+  border-radius: 11px;
+  padding: 11px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 7px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+}
+.streak-row-name { flex: 1; font-family: 'Nunito', sans-serif; font-size: 0.8rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.streak-bar-wrap { width: 60px; height: 5px; background: var(--border); border-radius: 3px; flex-shrink: 0; }
+.streak-bar-fill { height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--streak-gold), var(--orange)); }
+.streak-row-num { font-family: 'Nunito', sans-serif; font-size: 1rem; font-weight: 900; color: var(--streak-gold); min-width: 36px; text-align: right; flex-shrink: 0; }
+
+/* ===== RESET BTN ===== */
+.reset-btn {
+  display: block; margin: 18px auto 0;
+  padding: 10px 22px;
+  background: transparent;
+  border: 2px solid var(--border);
+  border-radius: 20px;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.78rem; font-weight: 800;
+  color: var(--muted); cursor: pointer;
+  transition: all 0.2s;
+}
+.reset-btn:active { border-color: var(--red); color: var(--red); }
+
+/* ===== BOTTOM TAB BAR ===== */
+.tab-bar {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  height: calc(var(--tab-h) + var(--safe-bot));
+  padding-bottom: var(--safe-bot);
+  padding-left: var(--safe-l);
+  padding-right: var(--safe-r);
+  background: var(--card);
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  z-index: 100;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  background: rgba(255,255,255,0.92);
+}
+.tab-item {
+  flex: 1;
+  height: var(--tab-h);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  padding-top: 8px;
+  transition: all 0.15s;
+}
+.tab-item:active { opacity: 0.6; }
+.tab-icon { font-size: 22px; line-height: 1; transition: transform 0.15s; }
+.tab-item.active .tab-icon { transform: scale(1.1); }
+.tab-label {
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.tab-item.active .tab-label { color: var(--teal); }
+
+/* ===== DRAWER ===== */
+.drawer-overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.45);
+  z-index: 200;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.26s ease;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+.drawer-overlay.open { opacity: 1; pointer-events: all; }
+
+.drawer {
+  position: fixed; left: 0; right: 0; bottom: 0;
+  z-index: 201;
+  background: var(--card);
+  border-radius: 22px 22px 0 0;
+  padding: 0 22px calc(var(--safe-bot) + 24px);
+  transform: translateY(100%);
+  transition: transform 0.3s cubic-bezier(0.32,0.72,0,1);
+  max-height: 82vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.drawer.open { transform: translateY(0); }
+
+.drawer-handle {
+  width: 38px; height: 4px;
+  background: var(--border);
+  border-radius: 2px;
+  margin: 12px auto 18px;
+}
+.drawer-emoji { font-size: 2.4rem; margin-bottom: 8px; display: block; }
+.drawer-cat {
+  font-family: 'DM Mono', monospace;
+  font-size: 10px; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--teal);
+  margin-bottom: 5px;
+}
+.drawer-title {
+  font-family: 'Nunito', sans-serif;
+  font-size: 1.4rem; font-weight: 900;
+  color: var(--ink); margin-bottom: 16px; line-height: 1.2;
+}
+.drawer-row {
+  display: flex; gap: 12px;
+  margin-bottom: 12px;
+  background: var(--bg);
+  border-radius: 12px;
+  padding: 13px 14px;
+}
+.drawer-row-icon { font-size: 1.2rem; flex-shrink: 0; margin-top: 1px; }
+.drawer-row-label {
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.65rem; font-weight: 800;
+  text-transform: uppercase; letter-spacing: 0.1em;
+  color: var(--muted); margin-bottom: 4px;
+}
+.drawer-row-text { font-size: 0.88rem; color: var(--ink); line-height: 1.55; }
+
+.drawer-streak-row {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--bg); border-radius: 12px;
+  padding: 12px 14px; margin-bottom: 14px;
+}
+.drawer-streak-flame { font-size: 1.4rem; }
+.drawer-streak-info { flex: 1; }
+.drawer-streak-num { font-family: 'Nunito', sans-serif; font-size: 1.5rem; font-weight: 900; color: var(--streak-gold); line-height: 1; }
+.drawer-streak-lbl { font-size: 0.72rem; color: var(--muted); margin-top: 1px; }
+
+.drawer-check-btn {
+  width: 100%; margin-top: 4px;
+  padding: 15px;
+  border: none; border-radius: 14px;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.98rem; font-weight: 900;
+  cursor: pointer; transition: all 0.2s;
+}
+.drawer-check-btn.unchecked { background: var(--ink); color: white; }
+.drawer-check-btn.checked { background: var(--checked-bg); color: #3a9a63; border: 2px solid var(--green); }
+.drawer-check-btn:active { opacity: 0.8; transform: scale(0.98); }
+
+/* ===== CELEBRATION ===== */
+.celebration {
+  position: fixed; inset: 0;
+  pointer-events: none; z-index: 999;
+  display: flex; align-items: center; justify-content: center;
+}
+.celebration-msg {
+  background: var(--ink); color: white;
+  padding: 16px 26px; border-radius: 16px;
+  font-family: 'Nunito', sans-serif;
+  font-size: 1.15rem; font-weight: 900;
+  opacity: 0; transform: translateY(20px) scale(0.92);
+  transition: all 0.28s ease;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.3);
+  text-align: center;
+}
+.celebration-msg.show { opacity: 1; transform: translateY(0) scale(1); }
+
+/* ===== INSTALL BANNER ===== */
+.install-banner {
+  background: linear-gradient(135deg, var(--teal), #2a9d97);
+  color: white;
+  padding: 12px 16px;
+  display: flex; align-items: center; gap: 12px;
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.8rem; font-weight: 700;
+  line-height: 1.4;
+}
+.install-banner .install-icon { font-size: 1.4rem; flex-shrink: 0; }
+.install-banner .install-close {
+  margin-left: auto; flex-shrink: 0;
+  background: rgba(255,255,255,0.25);
+  border: none; border-radius: 50%;
+  width: 24px; height: 24px;
+  color: white; font-size: 14px;
+  cursor: pointer; display: flex; align-items: center; justify-content: center;
+}
+</style>
+</head>
+<body>
+
+<!-- iOS install banner (shown only in Safari, not in standalone) -->
+<div class="install-banner" id="installBanner" style="display:none;">
+  <div class="install-icon">📲</div>
+  <div>Tap <strong>Share</strong> then <strong>"Add to Home Screen"</strong> to install as an app.</div>
+  <button class="install-close" onclick="document.getElementById('installBanner').style.display='none'">✕</button>
+</div>
+
+<!-- Top header -->
+<div class="app-header">
+  <div class="app-header-left">
+    <h1>⚡ Non-Zero Days</h1>
+    <div class="date-lbl" id="dateLabel"></div>
+  </div>
+  <div class="app-header-right">
+    <div class="ring-mini-wrap">
+      <svg width="48" height="48" viewBox="0 0 48 48">
+        <circle class="ring-bg" cx="24" cy="24" r="19" style="fill:none;stroke:rgba(255,255,255,0.15);stroke-width:5;"/>
+        <circle id="ringMini" cx="24" cy="24" r="19"
+          style="fill:none;stroke:#3DBDB5;stroke-width:5;stroke-linecap:round;"
+          stroke-dasharray="119.4" stroke-dashoffset="119.4"
+          transform="rotate(-90 24 24)"
+          />
+      </svg>
+      <div class="ring-mini-text" id="ringMiniPct">0%</div>
+    </div>
+  </div>
+</div>
+
+<!-- Scroll area -->
+<div class="scroll-area" id="scrollArea">
+
+  <!-- TODAY -->
+  <div class="panel active" id="panel-today">
+    <div class="today-hero">
+      <div class="progress-ring-wrap">
+        <svg width="68" height="68" viewBox="0 0 68 68">
+          <circle class="ring-bg" cx="34" cy="34" r="28"/>
+          <circle class="ring-fill" id="ringFill" cx="34" cy="34" r="28"
+            stroke-dasharray="175.9" stroke-dashoffset="175.9"/>
+        </svg>
+        <div class="ring-text">
+          <span class="ring-pct" id="ringPct">0%</span>
+          <span class="ring-label">done</span>
+        </div>
+      </div>
+      <div class="hero-text">
+        <h2 id="summaryTitle">Let's build today.</h2>
+        <p id="summarySubtitle">Tap ✓ to check off. Tap name to learn more.</p>
+      </div>
+    </div>
+    <div class="habit-list" id="habitList"></div>
+    <button class="reset-btn" onclick="resetToday()">↺ Reset today</button>
+  </div>
+
+  <!-- WEEK -->
+  <div class="panel" id="panel-week">
+    <div class="week-wrap">
+      <div class="week-header" id="weekHeader"></div>
+      <div class="week-rows" id="weekRows"></div>
+    </div>
+  </div>
+
+  <!-- STATS -->
+  <div class="panel" id="panel-stats">
+    <div class="stats-grid" id="statsGrid"></div>
+    <div class="streaks-label">Current Streaks 🔥</div>
+    <div id="bestStreaks"></div>
+  </div>
+
+</div>
+
+<!-- Bottom tab bar -->
+<div class="tab-bar">
+  <button class="tab-item active" id="tab-today" onclick="showTab('today',this)">
+    <span class="tab-icon">☀️</span>
+    <span class="tab-label">Today</span>
+  </button>
+  <button class="tab-item" id="tab-week" onclick="showTab('week',this)">
+    <span class="tab-icon">📅</span>
+    <span class="tab-label">Week</span>
+  </button>
+  <button class="tab-item" id="tab-stats" onclick="showTab('stats',this)">
+    <span class="tab-icon">🔥</span>
+    <span class="tab-label">Streaks</span>
+  </button>
+</div>
+
+<!-- Drawer -->
+<div class="drawer-overlay" id="drawerOverlay" onclick="closeDrawer()"></div>
+<div class="drawer" id="drawer">
+  <div class="drawer-handle"></div>
+  <span class="drawer-emoji" id="drawerEmoji"></span>
+  <div class="drawer-cat" id="drawerCat"></div>
+  <div class="drawer-title" id="drawerTitle"></div>
+  <div class="drawer-streak-row" id="drawerStreakRow">
+    <div class="drawer-streak-flame">🔥</div>
+    <div class="drawer-streak-info">
+      <div class="drawer-streak-num" id="drawerStreakNum">0</div>
+      <div class="drawer-streak-lbl">day streak</div>
+    </div>
+  </div>
+  <div class="drawer-row">
+    <div class="drawer-row-icon">🎯</div>
+    <div>
+      <div class="drawer-row-label">The Action</div>
+      <div class="drawer-row-text" id="drawerAction"></div>
+    </div>
+  </div>
+  <div class="drawer-row">
+    <div class="drawer-row-icon">💡</div>
+    <div>
+      <div class="drawer-row-label">Why It Works</div>
+      <div class="drawer-row-text" id="drawerWhy"></div>
+    </div>
+  </div>
+  <button class="drawer-check-btn" id="drawerCheckBtn" onclick="toggleFromDrawer()"></button>
+</div>
+
+<!-- Celebration -->
+<div class="celebration">
+  <div class="celebration-msg" id="celebrationMsg"></div>
+</div>
+
+<script>
+// ===== HABITS =====
+const HABITS = [
+  { id: 'never-zero',  name: 'Never Go to Zero',      emoji: '⚡', micro: 'One page, one push-up on bad days', category: 'Identity & Momentum',
+    action: 'On your worst days, do the absolute bare minimum — read one page, do one push-up, write one sentence.',
+    why: 'You cannot be a writer if you never write. Doing even the minimum protects your identity and keeps momentum alive. Zero days are the real enemy — not bad days.' },
+  { id: 'two-min',     name: '2-Minute Rule',          emoji: '⏱️', micro: 'Commit to any new habit for just 2 minutes', category: 'Identity & Momentum',
+    action: 'When starting any new habit, commit to doing it for only two minutes — nothing more.',
+    why: 'This bypasses your brain\'s resistance entirely. Starting is the hardest part. Two minutes makes starting effortless, and you\'ll almost always keep going once you\'ve begun.' },
+  { id: 'screenshot',  name: 'Screenshot Everything',  emoji: '📸', micro: 'Build an external brain', category: 'Identity & Momentum',
+    action: 'Take screenshots of everything interesting — articles, random 2 a.m. thoughts, quotes, insights — to build an external brain.',
+    why: 'Memory is unreliable. Good ideas disappear. A digital "junk drawer" of captured moments becomes a fuel source for future creativity and decisions.' },
+  { id: 'get-weird',   name: 'Get 1% Weirder',         emoji: '🌀', micro: 'New route, talk to a stranger', category: 'Identity & Momentum',
+    action: 'Aim to get 1% weirder every day — take a new route, talk to a stranger, try something that feels slightly outside your comfort zone.',
+    why: 'Small doses of discomfort expand what feels comfortable over time. You\'ll stop living a predictable life without needing a dramatic reinvention.' },
+  { id: 'phone-down',  name: 'Phone Face Down',        emoji: '📵', micro: 'Flip it when talking to someone', category: 'Attention & Reactions',
+    action: 'When speaking to someone, place your phone face down — not in your pocket, face down on the table or desk.',
+    why: 'Your brain keeps seeking notifications even when you\'re not looking. Face down stops that loop and signals respect. It dramatically improves listening and relationships.' },
+  { id: 'two-breath',  name: 'Two Breaths First',      emoji: '🌬️', micro: 'Before checking any notification', category: 'Attention & Reactions',
+    action: 'Take two deep breaths before checking any notification or responding to any message.',
+    why: 'This brief pause lets your thinking brain engage before your reactive brain fires. It prevents the regrettable texts, snappy replies, and impulsive decisions that come from reacting on autopilot.' },
+  { id: 'water',       name: 'Water First',            emoji: '💧', micro: 'Before coffee or anything else', category: 'Attention & Reactions',
+    action: 'Drink a full glass of water before having any other beverage — coffee, juice, anything.',
+    why: 'Hydration first reduces mindless consumption of liquid calories and sets a tone of intentionality before the first hit of caffeine.' },
+  { id: 'and-then',    name: '"And Then What?"',       emoji: '🔮', micro: 'Ask 3× before any big decision', category: 'Attention & Reactions',
+    action: 'Ask "And then what?" at least three times before making any significant decision.',
+    why: 'Forces you to think multiple steps ahead. Most bad decisions look fine at step one — it\'s step three and four where the real cost reveals itself.' },
+  { id: 'what-if',     name: '"What If?"',             emoji: '✨', micro: 'Replace "Why me?" with possibility', category: 'Attention & Reactions',
+    action: 'When things go wrong, replace "Why me?" with "What if this is exactly what I needed?"',
+    why: 'This single reframe shifts your mind from victimhood to possibility-seeking. It doesn\'t deny the pain — it redirects your energy toward finding the hidden lesson.' },
+  { id: 'count-ten',   name: 'Count to 10',            emoji: '🔢', micro: 'Before responding to anything annoying', category: 'Attention & Reactions',
+    action: 'Slowly count to ten before responding to something that genuinely annoys or upsets you.',
+    why: 'This gives your emotional brain time to cool down. Most arguments that damage relationships come from the first five seconds of a reaction.' },
+  { id: 'future-me',   name: 'Future Me Check',        emoji: '🔭', micro: 'What would the person I\'m becoming choose?', category: 'Identity Decisions',
+    action: 'Before daily decisions, ask: "What would the person I\'m trying to become choose?"',
+    why: 'Every choice is a vote for your future self. This habit aligns daily micro-decisions with your long-term identity instead of letting default habits win.' },
+  { id: 'energy',      name: 'Energy Check',           emoji: '⚡', micro: 'Will this boost or drain my energy?', category: 'Identity Decisions',
+    action: 'Before agreeing to any commitment, honestly assess: will this boost my energy or drain it?',
+    why: 'Energy is finite. Most people fill their schedule with energy-draining obligations and wonder why they can\'t do their best work. This filter protects your capacity.' },
+  { id: 'curious-q',   name: 'Ask Curious Questions',  emoji: '❓', micro: 'One genuine question per conversation', category: 'Relationships',
+    action: 'Ask at least one genuine question you are actually curious about in every conversation.',
+    why: 'People can feel the difference between performative and authentic interest. Genuine curiosity creates real connection, and people naturally reciprocate.' },
+  { id: 'compliment',  name: 'One Real Compliment',    emoji: '🌟', micro: 'Specific and genuine, every day', category: 'Relationships',
+    action: 'Give one genuine, specific compliment every single day — to anyone.',
+    why: 'Specific compliments feel earned and real. This practice also rewires your brain to scan for positives instead of defaulting to criticism.' },
+  { id: 'say-name',    name: 'Say Their Name',         emoji: '🗣️', micro: 'Once, naturally, in conversation', category: 'Relationships',
+    action: 'Use a person\'s name once, naturally, during your conversation with them.',
+    why: 'Hearing your own name activates a unique response in the brain. It makes the interaction feel personal rather than transactional.' },
+  { id: 'assumptions', name: 'Check Assumptions',      emoji: '🔍', micro: 'Ask instead of guessing', category: 'Relationships',
+    action: 'Instead of guessing what people are thinking, directly ask them how they\'re doing or what\'s on their mind.',
+    why: 'Most relationship damage comes from acting on false stories we\'ve invented. Asking is almost always less awkward than the fallout from a wrong assumption.' },
+  { id: 'trust',       name: 'Small Trust Deposits',   emoji: '🪙', micro: 'One small promise kept daily', category: 'Relationships',
+    action: 'Do one small thing every day to build trust — follow through on a tiny promise, remember a detail someone mentioned.',
+    why: 'Trust is built in small moments, not grand gestures. These micro-deposits compound invisibly until you have the kind of reputation that opens doors.' },
+  { id: 'money-bucket',name: 'New Goal, New Bucket',   emoji: '🪣', micro: 'Separate account for every goal', category: 'Systems & Output',
+    action: 'Open a separate savings account for every new goal you set.',
+    why: 'Putting actual money toward a goal immediately makes it real. Wishful thinking lives in your head; real goals live in your bank.' },
+  { id: 'checklist',   name: 'Make Checklists',        emoji: '✅', micro: 'Capture routine steps, free your brain', category: 'Systems & Output',
+    action: 'Create simple bullet-point checklists for any task you perform more than twice.',
+    why: 'Every cognitive cycle spent remembering routine steps is stolen from creative thinking. Checklists externalize the mechanical so your brain stays in the creative.' },
+  { id: 'systems',     name: 'Systems Over Goals',     emoji: '⚙️', micro: 'Design the process, not the destination', category: 'Systems & Output',
+    action: 'Instead of setting specific end goals, focus on building systems — repeatable processes for the behaviors that lead to results.',
+    why: 'Goals require constant motivation to maintain. Systems work reliably even when motivation fades. You fall to the level of your systems.' },
+  { id: 'ship-small',  name: 'Ship Small Things',      emoji: '🚢', micro: 'Many "okay" things beat one masterpiece', category: 'Systems & Output',
+    action: 'Focus on creating and releasing small, useful pieces of work regularly instead of waiting for something perfect.',
+    why: 'Shipping many "okay" things builds skill, feedback, and momentum far faster than spending months on a single masterpiece that may never be finished.' },
+  { id: 'one-thing',   name: 'One Thing at a Time',    emoji: '🎯', micro: 'No multitasking. Deep single focus.', category: 'Systems & Output',
+    action: 'Avoid multitasking entirely. Focus deeply on one activity at a time — eat without a screen, work without switching tabs.',
+    why: 'Constant task-switching isn\'t just less efficient — it\'s mentally exhausting. Singular focus creates real depth, presence, and output quality.' },
+  { id: 'apply-to',    name: '"What Else Does This Apply To?"', emoji: '🔗', micro: 'Ask when learning anything new', category: 'Systems & Output',
+    action: 'When learning any new concept, immediately ask yourself: "Where else does this apply in my life?"',
+    why: 'Learning isolated facts is mostly useless. Understanding transferable frameworks is enormously valuable. Cross-domain connections compound over time.' },
+  { id: 'io-balance',  name: 'Input/Output Balance',   emoji: '⚖️', micro: '1 hour consumed = 10 min created', category: 'Systems & Output',
+    action: 'For every hour you spend consuming content, spend at least 10 minutes creating something from it.',
+    why: 'Passive consumption without creation breeds an "input junkie" mindset where you feel busy but never build anything. Creation is where learning becomes real.' },
+  { id: 'breathing',   name: 'Conscious Breathing',    emoji: '🫁', micro: 'Inhale 4 · Hold 7 · Exhale 8', category: 'Mind & Recovery',
+    action: 'Practice this breathing cycle multiple times a day: inhale for 4 counts, hold for 7, exhale for 8.',
+    why: 'This activates the parasympathetic nervous system and overrides the stress response. It takes 20 seconds and works immediately — a physiological reset you always have access to.' },
+  { id: 'micro-break', name: 'Micro Breaks',           emoji: '🚶', micro: '2 min between major tasks', category: 'Mind & Recovery',
+    action: 'Take a two-minute break between major tasks — stretch, walk to another room, look out a window.',
+    why: 'Cognitive performance degrades without recovery. These tiny resets prevent accumulated fatigue. The 2 minutes you "lose" is paid back many times over.' },
+  { id: 'neg-loop',    name: 'Negative Loop Breaker',  emoji: '🔄', micro: 'See 5 → move 3 spots → focus 3 min', category: 'Mind & Recovery',
+    action: 'When caught in a negative thought loop: name 5 things you can see, move to 3 different spots, then do one focused activity for 3 minutes.',
+    why: 'Negative loops are partly physical — your body and environment reinforce the spiral. This sequence interrupts the pattern at multiple levels simultaneously.' },
+  { id: 'analog',      name: 'Analog Hour',            emoji: '📖', micro: '1 hour screen-free every day', category: 'Mind & Recovery',
+    action: 'Spend one hour every day entirely screen-free — read physical books, walk without a podcast, sit without a device.',
+    why: 'Constant screen engagement keeps your nervous system in a low-grade stimulated state. An analog hour trains your attention span and reduces anxiety.' },
+  { id: 'boredom',     name: 'Sit With Boredom',       emoji: '🪑', micro: 'Wait 2 min before reaching for phone', category: 'Mind & Recovery',
+    action: 'When you feel bored, sit with the feeling for two full minutes before reaching for your phone.',
+    why: 'Boredom is a rich source of insight and creativity that we suppress with infinite scrolling. The ideas that emerge from genuine boredom are often your best ones.' },
+  { id: 'affirm',      name: 'Daily Affirmations',     emoji: '🌅', micro: 'Say who you\'re becoming, out loud', category: 'Mind & Recovery',
+    action: 'Start each morning by stating realistic affirmations about the person you are striving to become — out loud, in first person.',
+    why: 'Your internal voice shapes your behavior more than almost any external factor. Deliberate affirmations rewire that voice from critic to coach.' },
+];
+
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const MESSAGES = ['⚡ Non-zero day achieved!','🔥 All 30. Legendary.','✨ Full day. Future you approves.','🏆 Perfect score. Keep going.','💫 You showed up. That\'s everything.'];
+
+let drawerHabitId = null;
+
+// ===== STORAGE =====
+function getStorage() { try { return JSON.parse(localStorage.getItem('nzd-v2') || '{}'); } catch { return {}; } }
+function saveStorage(d) { try { localStorage.setItem('nzd-v2', JSON.stringify(d)); } catch {} }
+function todayKey() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; }
+function getWeekKeys() {
+  const keys = [], today = new Date(), dow = today.getDay();
+  for (let i = 0; i < 7; i++) { const d = new Date(today); d.setDate(today.getDate()-dow+i); keys.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`); }
+  return keys;
+}
+function getTodayDone() { const s = getStorage(); return s[todayKey()] || {}; }
+function setHabitDone(id, done) {
+  const s = getStorage(), key = todayKey();
+  if (!s[key]) s[key] = {};
+  if (done) s[key][id] = true; else delete s[key][id];
+  saveStorage(s);
+}
+function getStreak(id) {
+  const s = getStorage(), today = new Date();
+  let streak = 0;
+  for (let i = 0; i < 365; i++) {
+    const d = new Date(today); d.setDate(today.getDate()-i);
+    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    if (s[key] && s[key][id]) streak++;
+    else if (i === 0) continue;
+    else break;
+  }
+  return streak;
+}
+function getPct() { return Math.round((Object.keys(getTodayDone()).length / HABITS.length) * 100); }
+
+// ===== TABS =====
+function showTab(name, btn) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-item').forEach(b => b.classList.remove('active'));
+  document.getElementById('panel-'+name).classList.add('active');
+  btn.classList.add('active');
+  document.getElementById('scrollArea').scrollTop = 0;
+  if (name === 'week') renderWeek();
+  if (name === 'stats') renderStats();
+}
+
+// ===== RENDER TODAY =====
+function renderToday() {
+  const done = getTodayDone();
+  const list = document.getElementById('habitList');
+  list.innerHTML = '';
+  let lastCat = null;
+  HABITS.forEach(h => {
+    if (h.category !== lastCat) {
+      lastCat = h.category;
+      const hdr = document.createElement('div');
+      hdr.className = 'cat-header';
+      hdr.textContent = h.category;
+      list.appendChild(hdr);
+    }
+    const isDone = !!done[h.id];
+    const streak = getStreak(h.id);
+    const div = document.createElement('div');
+    div.className = 'habit-item' + (isDone ? ' done' : '');
+    div.innerHTML = `
+      <div class="habit-checkbox" data-id="${h.id}">${isDone ? '✓' : ''}</div>
+      <div class="habit-info" data-drawer="${h.id}">
+        <div class="habit-name">${h.emoji} ${h.name}</div>
+        <div class="habit-micro">${h.micro}</div>
+      </div>
+      <div class="habit-streak" data-drawer="${h.id}">
+        <span class="streak-num ${streak===0?'zero':''}">${streak>0?'🔥':'—'}</span>
+        <span class="streak-lbl">${streak>0?streak+'d':'info'}</span>
+      </div>`;
+    div.querySelector('.habit-checkbox').addEventListener('click', e => { e.stopPropagation(); toggleHabit(h.id); });
+    div.querySelectorAll('[data-drawer]').forEach(el => el.addEventListener('click', e => { e.stopPropagation(); openDrawer(h.id); }));
+    list.appendChild(div);
+  });
+  updateRing();
+}
+
+function toggleHabit(id) {
+  const done = getTodayDone();
+  setHabitDone(id, !done[id]);
+  renderToday();
+  if (Object.keys(getTodayDone()).length === HABITS.length) celebrate(MESSAGES[Math.floor(Math.random()*MESSAGES.length)]);
+}
+
+function updateRing() {
+  const pct = getPct();
+  const circ = 175.9, offset = circ - (pct/100)*circ;
+  document.getElementById('ringFill').style.strokeDashoffset = offset;
+  document.getElementById('ringPct').textContent = pct+'%';
+  // mini ring
+  const miniCirc = 119.4, miniOffset = miniCirc - (pct/100)*miniCirc;
+  document.getElementById('ringMini').style.strokeDashoffset = miniOffset;
+  document.getElementById('ringMiniPct').textContent = pct+'%';
+
+  const count = Object.keys(getTodayDone()).length, total = HABITS.length;
+  let title, sub;
+  if (count===0) { title="Let's build today."; sub="Tap ✓ to check off. Tap name for details."; }
+  else if (count<8) { title="You've started. 🌱"; sub=`${count} of ${total} done. Keep going.`; }
+  else if (count<20) { title="Great momentum! ⚡"; sub=`${count} of ${total} done. You're in the zone.`; }
+  else if (count<total) { title="Almost there! 🔥"; sub=`${count} of ${total} — finish strong.`; }
+  else { title="Perfect day. 🏆"; sub="All 30 habits. Legendary non-zero day."; }
+  document.getElementById('summaryTitle').textContent = title;
+  document.getElementById('summarySubtitle').textContent = sub;
+}
+
+function resetToday() {
+  if (!confirm('Reset today\'s check-ins?')) return;
+  const s = getStorage(); delete s[todayKey()]; saveStorage(s); renderToday();
+}
+
+// ===== DRAWER =====
+function openDrawer(id) {
+  const h = HABITS.find(x => x.id===id);
+  if (!h) return;
+  drawerHabitId = id;
+  document.getElementById('drawerEmoji').textContent = h.emoji;
+  document.getElementById('drawerCat').textContent = h.category;
+  document.getElementById('drawerTitle').textContent = h.name;
+  document.getElementById('drawerAction').textContent = h.action;
+  document.getElementById('drawerWhy').textContent = h.why;
+  const streak = getStreak(id);
+  document.getElementById('drawerStreakNum').textContent = streak > 0 ? streak : '0';
+  document.getElementById('drawerStreakRow').style.display = streak > 0 ? 'flex' : 'none';
+  const done = getTodayDone(), isDone = !!done[id];
+  const btn = document.getElementById('drawerCheckBtn');
+  btn.textContent = isDone ? '✓ Done today' : 'Mark as done today';
+  btn.className = 'drawer-check-btn ' + (isDone ? 'checked' : 'unchecked');
+  document.getElementById('drawerOverlay').classList.add('open');
+  document.getElementById('drawer').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeDrawer() {
+  document.getElementById('drawerOverlay').classList.remove('open');
+  document.getElementById('drawer').classList.remove('open');
+  document.body.style.overflow = '';
+  drawerHabitId = null;
+}
+
+function toggleFromDrawer() {
+  if (!drawerHabitId) return;
+  const done = getTodayDone(), nowDone = !done[drawerHabitId];
+  setHabitDone(drawerHabitId, nowDone);
+  const btn = document.getElementById('drawerCheckBtn');
+  btn.textContent = nowDone ? '✓ Done today' : 'Mark as done today';
+  btn.className = 'drawer-check-btn ' + (nowDone ? 'checked' : 'unchecked');
+  renderToday();
+  if (Object.keys(getTodayDone()).length === HABITS.length) { closeDrawer(); celebrate(MESSAGES[Math.floor(Math.random()*MESSAGES.length)]); }
+}
+
+// ===== WEEK =====
+function renderWeek() {
+  const weekKeys = getWeekKeys(), todayK = todayKey(), s = getStorage();
+  document.getElementById('weekHeader').innerHTML =
+    '<div></div>' + weekKeys.map((k,i) => `<div class="week-day-lbl ${k===todayK?'today-col':''}">${DAYS[i]}</div>`).join('');
+  const rows = document.getElementById('weekRows');
+  rows.innerHTML = '';
+  HABITS.forEach(h => {
+    const row = document.createElement('div');
+    row.className = 'week-row';
+    let cells = `<div class="week-row-name">${h.emoji} ${h.name}</div>`;
+    let weekDone = 0;
+    weekKeys.forEach(k => {
+      const isFuture = k > todayK, isDone = s[k] && s[k][h.id];
+      if (isDone) weekDone++;
+      cells += isFuture ? '<div class="week-dot future"></div>' :
+               isDone   ? '<div class="week-dot filled">✓</div>' :
+                          '<div class="week-dot empty"></div>';
+    });
+    const pastDays = weekKeys.indexOf(todayK)+1;
+    const pct = pastDays>0 ? Math.round((weekDone/pastDays)*100) : 0;
+    cells += `<div class="week-pct-bar"><div class="week-pct-fill" style="width:${pct}%"></div></div>`;
+    row.innerHTML = cells;
+    rows.appendChild(row);
+  });
+}
+
+// ===== STATS =====
+function renderStats() {
+  const s = getStorage(), allDays = Object.keys(s);
+  let total = 0;
+  allDays.forEach(k => { total += Object.keys(s[k]).length; });
+  const perfect = allDays.filter(k => Object.keys(s[k]).length === HABITS.length).length;
+  const maxStreak = Math.max(...HABITS.map(h => getStreak(h.id)), 0);
+  document.getElementById('statsGrid').innerHTML = `
+    <div class="stat-card"><div class="stat-num teal">${getPct()}%</div><div class="stat-lbl">Today</div></div>
+    <div class="stat-card"><div class="stat-num gold">${maxStreak}</div><div class="stat-lbl">Best Streak</div></div>
+    <div class="stat-card"><div class="stat-num green">${perfect}</div><div class="stat-lbl">Perfect Days</div></div>
+    <div class="stat-card"><div class="stat-num">${total}</div><div class="stat-lbl">All-time Check-ins</div></div>`;
+  const sorted = [...HABITS].map(h => ({...h, streak: getStreak(h.id)})).sort((a,b) => b.streak-a.streak);
+  const maxS = Math.max(...sorted.map(s => s.streak), 1);
+  const div = document.getElementById('bestStreaks');
+  div.innerHTML = '';
+  sorted.forEach(h => {
+    const pct = Math.round((h.streak/maxS)*100);
+    const row = document.createElement('div');
+    row.className = 'streak-row';
+    row.innerHTML = `
+      <div class="streak-row-name">${h.emoji} ${h.name}</div>
+      <div class="streak-bar-wrap"><div class="streak-bar-fill" style="width:${pct}%"></div></div>
+      <div class="streak-row-num">${h.streak>0?h.streak+'🔥':'—'}</div>`;
+    div.appendChild(row);
+  });
+}
+
+// ===== CELEBRATE =====
+function celebrate(msg) {
+  const el = document.getElementById('celebrationMsg');
+  el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2800);
+}
+
+// ===== SWIPE TO CLOSE DRAWER =====
+let touchStartY = 0;
+document.getElementById('drawer').addEventListener('touchstart', e => { touchStartY = e.touches[0].clientY; }, {passive:true});
+document.getElementById('drawer').addEventListener('touchend', e => { if (e.changedTouches[0].clientY - touchStartY > 80) closeDrawer(); }, {passive:true});
+
+// ===== INIT =====
+function init() {
+  document.getElementById('dateLabel').textContent =
+    new Date().toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'}).toUpperCase();
+
+  // Show install banner in Safari (not standalone)
+  const isStandalone = window.navigator.standalone;
+  const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
+  if (!isStandalone && isSafari) {
+    document.getElementById('installBanner').style.display = 'flex';
+  }
+
+  // Register service worker
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+
+  renderToday();
+}
+
+init();
+</script>
+</body>
+</html>
